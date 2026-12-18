@@ -1,0 +1,9 @@
+venv/
+__pycache__/
+*.pyc
+data/
+*.zip
+*.tgz
+.ipynb_checkpoints/
+.env
+kaggle.json
