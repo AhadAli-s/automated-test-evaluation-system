@@ -1,0 +1,16 @@
+opencv-python
+numpy
+pandas
+scikit-learn
+torch
+transformers
+sentence-transformers
+datasets
+pytesseract
+streamlit
+reportlab
+pillow
+jiwer
+matplotlib
+kaggle
+six
