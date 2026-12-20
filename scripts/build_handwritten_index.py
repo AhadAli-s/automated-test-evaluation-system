@@ -11,7 +11,7 @@ pattern = re.compile(
 )
 
 rows = []
-skipped = 0
+skipped_lines = []
 with open(SRC, encoding="utf-8", errors="replace") as f:
     for line in f:
         line = line.rstrip("\n")
@@ -19,7 +19,7 @@ with open(SRC, encoding="utf-8", errors="replace") as f:
             continue
         m = pattern.match(line)
         if not m:
-            skipped += 1
+            skipped_lines.append(line)
             continue
         image, asap_id, text, pen, status = m.groups()
         rows.append({
@@ -37,9 +37,18 @@ df["image_exists"] = df["path"].apply(os.path.exists)
 os.makedirs("data/processed", exist_ok=True)
 df.to_csv(OUT, index=False)
 
-print("rows parsed:", len(df), "| lines skipped:", skipped)
+print("rows parsed:", len(df), "| lines skipped:", len(skipped_lines))
 print(df["status"].value_counts().to_dict())
 print(df["pen"].value_counts().to_dict())
 print("images found on disk:", int(df["image_exists"].sum()))
 print("words per answer, mean:", round(df["text"].str.split().str.len().mean(), 1))
-print(df[["image", "text"]].head(3).to_string())
+
+if skipped_lines:
+    print("\nSKIPPED LINES:")
+    for s in skipped_lines:
+        print(repr(s[:300]))
+
+on_disk = set(os.listdir(IMG_DIR))
+in_index = set(df["image"])
+missing = sorted(x for x in on_disk if x.endswith(".png") and x not in in_index)
+print("\nimages on disk but not in index:", missing)
