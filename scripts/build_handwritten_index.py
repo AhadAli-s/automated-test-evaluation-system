@@ -7,7 +7,7 @@ IMG_DIR = "data/raw/handwritten_asap/prompt-3"
 OUT = "data/processed/handwritten_prompt3.csv"
 
 pattern = re.compile(
-    r"^(SAS_\d+_\d+\.png)\s+(\d+)\s+(.*?)\s+(blue|black|green)\s+(ok|oob|er)\s*$"
+    r"^(SAS_\d+_\d+\.png)\s+(\d+)\s+(.*?)\s+(blue|black|green)\s+(ok|oob|er|err)\s*$"
 )
 
 rows = []
@@ -22,6 +22,8 @@ with open(SRC, encoding="utf-8", errors="replace") as f:
             skipped_lines.append(line)
             continue
         image, asap_id, text, pen, status = m.groups()
+        if status == "err":
+            status = "er"
         rows.append({
             "image": image,
             "asap_id": int(asap_id),
