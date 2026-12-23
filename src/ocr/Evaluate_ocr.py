@@ -10,6 +10,7 @@ from Ocr_engines import build_engine, transcribe
 
 INDEX_CSV = "data/processed/handwritten_prompt3.csv"
 OUT_DIR = "data/processed"
+DEFAULT_TROCR = "microsoft/trocr-base-handwritten"
 
 
 def normalize(text):
@@ -50,7 +51,11 @@ def main():
             print(f"{i + 1}/{len(df)} done, {round(time.time() - start)} s")
 
     result = pd.DataFrame(rows)
-    out_path = os.path.join(OUT_DIR, f"ocr_{args.engine}.csv")
+    if args.engine == "trocr":
+        tag = (args.model or DEFAULT_TROCR).split("/")[-1]
+        out_path = os.path.join(OUT_DIR, f"ocr_{tag}.csv")
+    else:
+        out_path = os.path.join(OUT_DIR, f"ocr_{args.engine}.csv")
     result.to_csv(out_path, index=False)
 
     corpus_cer = jiwer.cer(list(result["truth"]), list(result["prediction"]))
