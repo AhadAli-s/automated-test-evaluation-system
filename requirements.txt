@@ -1,6 +1,7 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
 opencv-python-headless
 numpy
+scipy
 pandas
 scikit-learn
 torch
