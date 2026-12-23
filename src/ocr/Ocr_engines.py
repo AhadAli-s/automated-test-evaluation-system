@@ -1,0 +1,80 @@
+import os
+
+import cv2
+from PIL import Image
+
+from Segment_lines import segment_lines
+
+TESSERACT_SCALE = 0.5
+TROCR_BATCH = 8
+WINDOWS_TESSERACT = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+
+class TesseractEngine:
+    name = "tesseract"
+
+    def __init__(self, psm=7):
+        import pytesseract
+        command = os.environ.get("TESSERACT_CMD")
+        if not command and os.name == "nt" and os.path.exists(WINDOWS_TESSERACT):
+            command = WINDOWS_TESSERACT
+        if command:
+            pytesseract.pytesseract.tesseract_cmd = command
+        self.pytesseract = pytesseract
+        self.psm = psm
+
+    def read_lines(self, line_images):
+        texts = []
+        for img in line_images:
+            padded = cv2.copyMakeBorder(img, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
+            small = cv2.resize(padded, None, fx=TESSERACT_SCALE, fy=TESSERACT_SCALE,
+                               interpolation=cv2.INTER_AREA)
+            texts.append(self.pytesseract.image_to_string(small, config=f"--psm {self.psm}").strip())
+        return texts
+
+
+class TrocrEngine:
+    name = "trocr"
+
+    def __init__(self, model_name="microsoft/trocr-base-handwritten", device=None):
+        import torch
+        from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+        self.torch = torch
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.processor = TrOCRProcessor.from_pretrained(model_name)
+        self.model = VisionEncoderDecoderModel.from_pretrained(model_name).to(self.device)
+        self.model.eval()
+
+    def read_lines(self, line_images):
+        pil_images = []
+        for img in line_images:
+            padded = cv2.copyMakeBorder(img, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
+            pil_images.append(Image.fromarray(padded).convert("RGB"))
+
+        texts = []
+        for start in range(0, len(pil_images), TROCR_BATCH):
+            batch = pil_images[start:start + TROCR_BATCH]
+            pixel_values = self.processor(images=batch, return_tensors="pt").pixel_values
+            pixel_values = pixel_values.to(self.device)
+            with self.torch.no_grad():
+                generated = self.model.generate(pixel_values, max_new_tokens=96)
+            texts.extend(t.strip() for t in
+                         self.processor.batch_decode(generated, skip_special_tokens=True))
+        return texts
+
+
+def build_engine(name, model_name=None):
+    if name == "tesseract":
+        return TesseractEngine()
+    if name == "trocr":
+        return TrocrEngine(model_name) if model_name else TrocrEngine()
+    raise ValueError(f"unknown engine: {name}")
+
+
+def transcribe(source, engine):
+    lines, _ = segment_lines(source)
+    if not lines:
+        return "", []
+    texts = engine.read_lines([line["image"] for line in lines])
+    full_text = " ".join(t for t in texts if t)
+    return full_text, texts
