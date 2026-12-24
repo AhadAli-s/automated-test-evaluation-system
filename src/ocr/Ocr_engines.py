@@ -36,10 +36,11 @@ class TesseractEngine:
 class TrocrEngine:
     name = "trocr"
 
-    def __init__(self, model_name="microsoft/trocr-base-handwritten", device=None):
+    def __init__(self, model_name="microsoft/trocr-base-handwritten", device=None, num_beams=None):
         import torch
         from transformers import TrOCRProcessor, VisionEncoderDecoderModel
         self.torch = torch
+        self.num_beams = num_beams
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.processor = TrOCRProcessor.from_pretrained(model_name)
         self.model = VisionEncoderDecoderModel.from_pretrained(model_name).to(self.device)
@@ -56,18 +57,24 @@ class TrocrEngine:
             batch = pil_images[start:start + TROCR_BATCH]
             pixel_values = self.processor(images=batch, return_tensors="pt").pixel_values
             pixel_values = pixel_values.to(self.device)
+            options = {"max_new_tokens": 96}
+            if self.num_beams:
+                options["num_beams"] = self.num_beams
             with self.torch.no_grad():
-                generated = self.model.generate(pixel_values, max_new_tokens=96)
+                generated = self.model.generate(pixel_values, **options)
             texts.extend(t.strip() for t in
                          self.processor.batch_decode(generated, skip_special_tokens=True))
         return texts
 
 
-def build_engine(name, model_name=None):
+def build_engine(name, model_name=None, num_beams=None):
     if name == "tesseract":
         return TesseractEngine()
     if name == "trocr":
-        return TrocrEngine(model_name) if model_name else TrocrEngine()
+        kwargs = {"num_beams": num_beams}
+        if model_name:
+            kwargs["model_name"] = model_name
+        return TrocrEngine(**kwargs)
     raise ValueError(f"unknown engine: {name}")
 
 
