@@ -22,6 +22,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine", default="tesseract", choices=["tesseract", "trocr"])
     parser.add_argument("--model", default=None)
+    parser.add_argument("--beams", type=int, default=0, help="beam count for trocr, 0 means model default")
     parser.add_argument("--limit", type=int, default=0, help="number of random images, 0 means all")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -31,7 +32,7 @@ def main():
     if args.limit:
         df = df.sample(min(args.limit, len(df)), random_state=args.seed).reset_index(drop=True)
 
-    engine = build_engine(args.engine, args.model)
+    engine = build_engine(args.engine, args.model, args.beams or None)
     rows = []
     start = time.time()
     for i, r in df.iterrows():
@@ -53,6 +54,8 @@ def main():
     result = pd.DataFrame(rows)
     if args.engine == "trocr":
         tag = (args.model or DEFAULT_TROCR).split("/")[-1]
+        if args.beams:
+            tag += f"_beams{args.beams}"
         out_path = os.path.join(OUT_DIR, f"ocr_{tag}.csv")
     else:
         out_path = os.path.join(OUT_DIR, f"ocr_{args.engine}.csv")
