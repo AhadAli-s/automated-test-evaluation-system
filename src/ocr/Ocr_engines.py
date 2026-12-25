@@ -7,6 +7,8 @@ from Segment_lines import segment_lines
 
 TESSERACT_SCALE = 0.5
 TROCR_BATCH = 8
+GUARD_MAX_TOKENS = 64
+GUARD_NO_REPEAT = 3
 WINDOWS_TESSERACT = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 
@@ -36,15 +38,22 @@ class TesseractEngine:
 class TrocrEngine:
     name = "trocr"
 
-    def __init__(self, model_name="microsoft/trocr-base-handwritten", device=None, num_beams=None):
+    def __init__(self, model_name="microsoft/trocr-base-handwritten", device=None,
+                 num_beams=None, guard=False, quantize=False):
         import torch
         from transformers import TrOCRProcessor, VisionEncoderDecoderModel
         self.torch = torch
         self.num_beams = num_beams
+        self.guard = guard
+        if quantize:
+            device = "cpu"
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.processor = TrOCRProcessor.from_pretrained(model_name)
         self.model = VisionEncoderDecoderModel.from_pretrained(model_name).to(self.device)
         self.model.eval()
+        if quantize:
+            self.model = torch.ao.quantization.quantize_dynamic(
+                self.model, {torch.nn.Linear}, dtype=torch.qint8)
 
     def read_lines(self, line_images):
         pil_images = []
@@ -58,6 +67,8 @@ class TrocrEngine:
             pixel_values = self.processor(images=batch, return_tensors="pt").pixel_values
             pixel_values = pixel_values.to(self.device)
             options = {"max_new_tokens": 96}
+            if self.guard:
+                options = {"max_new_tokens": GUARD_MAX_TOKENS, "no_repeat_ngram_size": GUARD_NO_REPEAT}
             if self.num_beams:
                 options["num_beams"] = self.num_beams
             with self.torch.no_grad():
@@ -67,11 +78,11 @@ class TrocrEngine:
         return texts
 
 
-def build_engine(name, model_name=None, num_beams=None):
+def build_engine(name, model_name=None, num_beams=None, guard=False, quantize=False):
     if name == "tesseract":
         return TesseractEngine()
     if name == "trocr":
-        kwargs = {"num_beams": num_beams}
+        kwargs = {"num_beams": num_beams, "guard": guard, "quantize": quantize}
         if model_name:
             kwargs["model_name"] = model_name
         return TrocrEngine(**kwargs)
