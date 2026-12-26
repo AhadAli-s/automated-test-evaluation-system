@@ -4,6 +4,7 @@ import numpy as np
 from Grader_features import clean, make_features
 
 DEFAULT_PATH = "models/grader.joblib"
+REVIEW_BELOW = 0.5
 
 
 class SemanticGrader:
@@ -17,8 +18,8 @@ class SemanticGrader:
         self.gate_high = bundle["gate_high"]
         self.tag = bundle.get("tag", "")
 
-    def score_many(self, pairs):
-        results = [0.0] * len(pairs)
+    def grade_many(self, pairs):
+        results = [{"score": 0.0, "relevance": 0.0, "needs_review": False} for _ in pairs]
         usable = [i for i, (student, _) in enumerate(pairs) if clean(student)]
         if not usable:
             return results
@@ -29,9 +30,16 @@ class SemanticGrader:
         relevance = self.gate.predict_proba(X)[:, 1]
         factor = np.clip((relevance - self.gate_low) / max(self.gate_high - self.gate_low, 1e-6), 0.0, 1.0)
         fractions = quality * factor / self.max_score
-        for i, value in zip(usable, fractions):
-            results[i] = float(value)
+        for i, score, rel in zip(usable, fractions, relevance):
+            results[i] = {"score": float(score), "relevance": float(rel),
+                          "needs_review": bool(rel < REVIEW_BELOW)}
         return results
+
+    def grade(self, student_answer, reference_answer):
+        return self.grade_many([(student_answer, reference_answer)])[0]
+
+    def score_many(self, pairs):
+        return [r["score"] for r in self.grade_many(pairs)]
 
     def score(self, student_answer, reference_answer):
         return self.score_many([(student_answer, reference_answer)])[0]
