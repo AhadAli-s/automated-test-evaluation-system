@@ -7,6 +7,7 @@ from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 MINILM = "sentence-transformers/all-MiniLM-L6-v2"
 TAG_RE = re.compile(r"<[^>]+>")
 TOKEN_RE = re.compile(r"[a-z0-9']+")
+MODEL_CACHE = {}
 
 
 def clean(text):
@@ -72,8 +73,10 @@ class SentenceEmbedder:
 
     def _load(self):
         if self._model is None:
-            from sentence_transformers import SentenceTransformer
-            self._model = SentenceTransformer(self.model_name)
+            if self.model_name not in MODEL_CACHE:
+                from sentence_transformers import SentenceTransformer
+                MODEL_CACHE[self.model_name] = SentenceTransformer(self.model_name)
+            self._model = MODEL_CACHE[self.model_name]
         return self._model
 
     def encode(self, texts):
