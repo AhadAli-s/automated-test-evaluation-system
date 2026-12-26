@@ -69,7 +69,7 @@ def fit_grader(args, train):
 
     negatives = make_negatives(train, args.negatives)
     X_neg = make_features(embedder, negatives["student"], negatives["reference"])
-    gate = make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=1000))
+    gate = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))
     gate.fit(np.vstack([X, X_neg]), np.r_[np.ones(len(X)), np.zeros(len(X_neg))])
     return {"embedder": embedder, "quality": quality, "gate": gate, "max_score": MAX_SCORE}
 
