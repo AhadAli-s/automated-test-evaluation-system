@@ -17,3 +17,9 @@ from Omr_engine import OmrError, SheetConfig, read_sheet, score_sheet  # noqa: E
 
 HANDWRITING_WIDTH = 1960
 GRADER_PATH = ROOT / "models" / "grader.joblib"
+
+def decode_image(data):
+    gray = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
+    if gray is None:
+        raise ValueError("this file is not a readable image")
+    return gray
