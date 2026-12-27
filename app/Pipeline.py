@@ -40,3 +40,18 @@ def load_key(file_or_path):
     for q, a in zip(df["question"], df["answer"]):
         key[int(q)] = str(a).strip().upper()
     return key
+
+def check_key(key, cfg):
+    problems = []
+    expected = set(range(1, cfg.questions + 1))
+    missing = sorted(expected - set(key))
+    extra = sorted(set(key) - expected)
+    if missing:
+        problems.append(f"the key has no answer for questions {missing[:10]}")
+    if extra:
+        problems.append(f"the key has questions outside 1 to {cfg.questions}: {extra[:10]}")
+    letters = "ABCDEFGH"[:cfg.options]
+    bad = sorted(q for q, a in key.items() if a not in letters)
+    if bad:
+        problems.append(f"answers other than {', '.join(letters)} at questions {bad[:10]}")
+    return problems
