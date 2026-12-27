@@ -30,3 +30,13 @@ def normalize_handwriting(gray):
         return gray
     interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
     return cv2.resize(gray, None, fx=scale, fy=scale, interpolation=interpolation)
+
+def load_key(file_or_path):
+    df = pd.read_csv(file_or_path)
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    if not {"question", "answer"} <= set(df.columns):
+        raise ValueError("the answer key needs two columns named question and answer")
+    key = {}
+    for q, a in zip(df["question"], df["answer"]):
+        key[int(q)] = str(a).strip().upper()
+    return key
