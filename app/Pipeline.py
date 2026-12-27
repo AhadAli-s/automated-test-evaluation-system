@@ -1,0 +1,64 @@
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+for sub in ("omr", "ocr", "grader"):
+    path = str(ROOT / "src" / sub)
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from Grader import SemanticGrader, marks_from_score  # noqa: E402
+from Ocr_engines import build_engine, transcribe  # noqa: E402
+from Omr_engine import OmrError, SheetConfig, read_sheet, score_sheet  # noqa: E402
+
+HANDWRITING_WIDTH = 1960
+GRADER_PATH = ROOT / "models" / "grader.joblib"
+
+def decode_image(data):
+    gray = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
+    if gray is None:
+        raise ValueError("this file is not a readable image")
+    return gray
+
+def normalize_handwriting(gray):
+    scale = HANDWRITING_WIDTH / gray.shape[1]
+    if abs(scale - 1.0) < 0.02:
+        return gray
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
+    return cv2.resize(gray, None, fx=scale, fy=scale, interpolation=interpolation)
+
+def load_key(file_or_path):
+    df = pd.read_csv(file_or_path)
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    if not {"question", "answer"} <= set(df.columns):
+        raise ValueError("the answer key needs two columns named question and answer")
+    key = {}
+    for q, a in zip(df["question"], df["answer"]):
+        key[int(q)] = str(a).strip().upper()
+    return key
+
+def check_key(key, cfg):
+    problems = []
+    expected = set(range(1, cfg.questions + 1))
+    missing = sorted(expected - set(key))
+    extra = sorted(set(key) - expected)
+    if missing:
+        problems.append(f"the key has no answer for questions {missing[:10]}")
+    if extra:
+        problems.append(f"the key has questions outside 1 to {cfg.questions}: {extra[:10]}")
+    letters = "ABCDEFGH"[:cfg.options]
+    bad = sorted(q for q, a in key.items() if a not in letters)
+    if bad:
+        problems.append(f"answers other than {', '.join(letters)} at questions {bad[:10]}")
+    return problems
+
+def grade_mcq(data, cfg, key):
+    gray = decode_image(data)
+    result = read_sheet(gray, cfg)
+    correct, total = score_sheet(result["answers"], key)
+    return {"roll": result["roll"], "answers": result["answers"], "correct": correct,
+            "total": total, "warnings": result["warnings"]}
