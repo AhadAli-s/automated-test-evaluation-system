@@ -55,3 +55,10 @@ def check_key(key, cfg):
     if bad:
         problems.append(f"answers other than {', '.join(letters)} at questions {bad[:10]}")
     return problems
+
+def grade_mcq(data, cfg, key):
+    gray = decode_image(data)
+    result = read_sheet(gray, cfg)
+    correct, total = score_sheet(result["answers"], key)
+    return {"roll": result["roll"], "answers": result["answers"], "correct": correct,
+            "total": total, "warnings": result["warnings"]}
