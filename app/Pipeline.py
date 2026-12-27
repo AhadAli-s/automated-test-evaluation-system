@@ -23,3 +23,10 @@ def decode_image(data):
     if gray is None:
         raise ValueError("this file is not a readable image")
     return gray
+
+def normalize_handwriting(gray):
+    scale = HANDWRITING_WIDTH / gray.shape[1]
+    if abs(scale - 1.0) < 0.02:
+        return gray
+    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
+    return cv2.resize(gray, None, fx=scale, fy=scale, interpolation=interpolation)
