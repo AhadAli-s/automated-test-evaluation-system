@@ -73,3 +73,8 @@ def mcq_row(filename, data, cfg, key):
     return {"file": filename, "roll": r["roll"], "correct": r["correct"], "total": r["total"],
             "percent": round(100.0 * r["correct"] / r["total"], 1) if r["total"] else None,
             "status": status}
+
+def read_handwriting(data, engine):
+    gray = normalize_handwriting(decode_image(data))
+    text, line_texts = transcribe(gray, engine)
+    return text, len(line_texts)
