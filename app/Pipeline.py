@@ -78,3 +78,8 @@ def read_handwriting(data, engine):
     gray = normalize_handwriting(decode_image(data))
     text, line_texts = transcribe(gray, engine)
     return text, len(line_texts)
+
+def grade_short(text, reference, max_marks, grader):
+    result = grader.grade(text, reference)
+    return {"fraction": result["score"], "marks": marks_from_score(result["score"], max_marks),
+            "relevance": result["relevance"], "needs_review": result["needs_review"]}
