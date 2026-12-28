@@ -62,3 +62,61 @@ def grade_mcq(data, cfg, key):
     correct, total = score_sheet(result["answers"], key)
     return {"roll": result["roll"], "answers": result["answers"], "correct": correct,
             "total": total, "warnings": result["warnings"]}
+
+def mcq_row(filename, data, cfg, key):
+    try:
+        r = grade_mcq(data, cfg, key)
+    except (OmrError, ValueError) as e:
+        return {"file": filename, "roll": "", "correct": None, "total": None,
+                "percent": None, "status": f"could not read: {e}"}
+    status = "ok" if not r["warnings"] else "check: " + "; ".join(r["warnings"][:3])
+    return {"file": filename, "roll": r["roll"], "correct": r["correct"], "total": r["total"],
+            "percent": round(100.0 * r["correct"] / r["total"], 1) if r["total"] else None,
+            "status": status}
+
+def read_handwriting(data, engine):
+    gray = normalize_handwriting(decode_image(data))
+    text, line_texts = transcribe(gray, engine)
+    return text, len(line_texts)
+
+def grade_short(text, reference, max_marks, grader):
+    result = grader.grade(text, reference)
+    return {"fraction": result["score"], "marks": marks_from_score(result["score"], max_marks),
+            "relevance": result["relevance"], "needs_review": result["needs_review"]}
+
+def short_row(student, question, text, reference, max_marks, grader):
+    g = grade_short(text, reference, max_marks, grader)
+    note = "check this answer" if g["needs_review"] else ("blank" if not text.strip() else "")
+    return {"student": student, "question": question, "text": text, "marks": g["marks"],
+            "out_of": max_marks, "note": note}
+
+def combine(mcq_df, short_df):
+    if mcq_df is None or mcq_df.empty:
+        base = pd.DataFrame(columns=["student", "mcq_correct", "mcq_total"])
+    else:
+        base = mcq_df[mcq_df["correct"].notna()][["roll", "correct", "total"]].copy()
+        base.columns = ["student", "mcq_correct", "mcq_total"]
+        base["student"] = base["student"].astype(str)
+    if short_df is None or short_df.empty:
+        wide = pd.DataFrame(columns=["student"])
+    else:
+        wide = short_df.pivot_table(index="student", columns="question", values="marks",
+                                    aggfunc="first").reset_index()
+        wide["student"] = wide["student"].astype(str)
+        wide.columns = [c if c == "student" else f"{c} (marks)" for c in wide.columns]
+    merged = base.merge(wide, on="student", how="outer")
+    mark_cols = [c for c in merged.columns if c.endswith("(marks)")]
+    merged["short_marks"] = merged[mark_cols].sum(axis=1, min_count=1) if mark_cols else np.nan
+    merged["total_marks"] = merged[["mcq_correct", "short_marks"]].sum(axis=1, min_count=1)
+    return merged.sort_values("student").reset_index(drop=True)
+
+def load_grader():
+    if not GRADER_PATH.exists():
+        raise FileNotFoundError("models/grader.joblib is missing. Run: "
+                                "python src/grader/Train_grader.py --embedder minilm")
+    return SemanticGrader(str(GRADER_PATH))
+
+
+__all__ = ["OmrError", "SheetConfig", "build_engine", "check_key", "combine", "decode_image",
+           "grade_mcq", "grade_short", "load_grader", "load_key", "mcq_row", "read_handwriting",
+           "short_row"]
