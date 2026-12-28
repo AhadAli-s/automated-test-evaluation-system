@@ -89,3 +89,23 @@ def short_row(student, question, text, reference, max_marks, grader):
     note = "check this answer" if g["needs_review"] else ("blank" if not text.strip() else "")
     return {"student": student, "question": question, "text": text, "marks": g["marks"],
             "out_of": max_marks, "note": note}
+
+def combine(mcq_df, short_df):
+    if mcq_df is None or mcq_df.empty:
+        base = pd.DataFrame(columns=["student", "mcq_correct", "mcq_total"])
+    else:
+        base = mcq_df[mcq_df["correct"].notna()][["roll", "correct", "total"]].copy()
+        base.columns = ["student", "mcq_correct", "mcq_total"]
+        base["student"] = base["student"].astype(str)
+    if short_df is None or short_df.empty:
+        wide = pd.DataFrame(columns=["student"])
+    else:
+        wide = short_df.pivot_table(index="student", columns="question", values="marks",
+                                    aggfunc="first").reset_index()
+        wide["student"] = wide["student"].astype(str)
+        wide.columns = [c if c == "student" else f"{c} (marks)" for c in wide.columns]
+    merged = base.merge(wide, on="student", how="outer")
+    mark_cols = [c for c in merged.columns if c.endswith("(marks)")]
+    merged["short_marks"] = merged[mark_cols].sum(axis=1, min_count=1) if mark_cols else np.nan
+    merged["total_marks"] = merged[["mcq_correct", "short_marks"]].sum(axis=1, min_count=1)
+    return merged.sort_values("student").reset_index(drop=True)
