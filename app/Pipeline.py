@@ -62,3 +62,14 @@ def grade_mcq(data, cfg, key):
     correct, total = score_sheet(result["answers"], key)
     return {"roll": result["roll"], "answers": result["answers"], "correct": correct,
             "total": total, "warnings": result["warnings"]}
+
+def mcq_row(filename, data, cfg, key):
+    try:
+        r = grade_mcq(data, cfg, key)
+    except (OmrError, ValueError) as e:
+        return {"file": filename, "roll": "", "correct": None, "total": None,
+                "percent": None, "status": f"could not read: {e}"}
+    status = "ok" if not r["warnings"] else "check: " + "; ".join(r["warnings"][:3])
+    return {"file": filename, "roll": r["roll"], "correct": r["correct"], "total": r["total"],
+            "percent": round(100.0 * r["correct"] / r["total"], 1) if r["total"] else None,
+            "status": status}
