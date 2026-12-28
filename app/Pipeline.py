@@ -109,3 +109,14 @@ def combine(mcq_df, short_df):
     merged["short_marks"] = merged[mark_cols].sum(axis=1, min_count=1) if mark_cols else np.nan
     merged["total_marks"] = merged[["mcq_correct", "short_marks"]].sum(axis=1, min_count=1)
     return merged.sort_values("student").reset_index(drop=True)
+
+def load_grader():
+    if not GRADER_PATH.exists():
+        raise FileNotFoundError("models/grader.joblib is missing. Run: "
+                                "python src/grader/Train_grader.py --embedder minilm")
+    return SemanticGrader(str(GRADER_PATH))
+
+
+__all__ = ["OmrError", "SheetConfig", "build_engine", "check_key", "combine", "decode_image",
+           "grade_mcq", "grade_short", "load_grader", "load_key", "mcq_row", "read_handwriting",
+           "short_row"]
