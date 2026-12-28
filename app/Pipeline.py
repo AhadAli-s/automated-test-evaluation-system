@@ -83,3 +83,9 @@ def grade_short(text, reference, max_marks, grader):
     result = grader.grade(text, reference)
     return {"fraction": result["score"], "marks": marks_from_score(result["score"], max_marks),
             "relevance": result["relevance"], "needs_review": result["needs_review"]}
+
+def short_row(student, question, text, reference, max_marks, grader):
+    g = grade_short(text, reference, max_marks, grader)
+    note = "check this answer" if g["needs_review"] else ("blank" if not text.strip() else "")
+    return {"student": student, "question": question, "text": text, "marks": g["marks"],
+            "out_of": max_marks, "note": note}
