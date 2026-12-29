@@ -79,3 +79,37 @@ def test_mcq():
     wrong_cfg = P.mcq_row("a.jpg", (layout / "scans" / "student_01_light.jpg").read_bytes(),
                           P.SheetConfig(questions=40, options=4), {q: "A" for q in range(1, 41)})
     check("wrong sheet settings reported, not crashed", wrong_cfg["status"].startswith("could not read"))
+
+
+def test_short(engine, grader):
+    df = pd.read_csv(HANDWRITTEN)
+    row = df[df["status"] == "ok"].iloc[0]
+    data = Path(row["path"]).read_bytes()
+    start = time.time()
+    text, lines = P.read_handwriting(data, engine)
+    check(f"handwriting read ({lines} lines, {time.time() - start:.1f} s)", lines >= 3 and len(text) > 40)
+
+    reference = ("Pandas and koalas are specialists that eat almost only bamboo or eucalyptus leaves, "
+                 "while pythons are generalists that live in many habitats and eat many foods.")
+    good = P.short_row("512382", "Q1", str(row["text"]), reference, 5, grader)
+    check("true transcript earns marks", good["marks"] >= 2.5, str(good))
+    empty = P.short_row("512383", "Q1", "", reference, 5, grader)
+    check("blank answer gets zero and a note", empty["marks"] == 0 and empty["note"] == "blank")
+    off = P.short_row("512384", "Q1", "The weather is nice today and I like pizza.", reference, 5, grader)
+    check("off topic answer is flagged", off["note"] == "check this answer", str(off))
+    copy = P.short_row("512385", "Q1", reference, reference, 5, grader)
+    check("copy of reference earns full marks", copy["marks"] == 5.0)
+
+    short_df = pd.DataFrame([good, empty, off, copy])
+    short_df["question"] = ["Q1", "Q1", "Q1", "Q2"]
+    mcq_df = pd.DataFrame([
+        {"file": "a.jpg", "roll": "512382", "correct": 20, "total": 30},
+        {"file": "b.jpg", "roll": "999999", "correct": 10, "total": 30},
+        {"file": "c.jpg", "roll": "", "correct": None, "total": None},
+    ])
+    combined = P.combine(mcq_df, short_df)
+    first = combined[combined["student"] == "512382"].iloc[0]
+    check("combined report adds MCQ and short marks",
+          first["mcq_correct"] == 20 and first["total_marks"] == 20 + first["short_marks"], str(first.to_dict()))
+    check("students without a match are kept", {"999999", "512383"} <= set(combined["student"]))
+    check("combine works with nothing uploaded", P.combine(None, None).empty)
