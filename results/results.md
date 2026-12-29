@@ -39,6 +39,7 @@ Compare runs only when they used the same pages. The page count shows which ones
 |---|---|---|---|---|---|---|
 | minilm | 1.098 | 0.494 | 0.556 | 0.911 | 0.486 | 0.951 |
 | minilm_rich | 1.098 | 0.494 | 0.397 | 1.228 | 0.390 | 0.922 |
+| tfidf | 1.104 | 0.380 | 0.529 | 0.931 | 0.447 | 0.915 |
 
 ### SciEntsBank, trained on Mohler only
 
@@ -50,6 +51,9 @@ Compare runs only when they used the same pages. The page count shows which ones
 | minilm_rich | test_ua | 540 | 0.604 | 0.715 | 0.198 |
 | minilm_rich | test_uq | 733 | 0.671 | 0.734 | 0.309 |
 | minilm_rich | test_ud | 4562 | 0.634 | 0.725 | 0.218 |
+| tfidf | test_ua | 540 | 0.760 | 0.605 | 0.463 |
+| tfidf | test_uq | 733 | 0.716 | 0.521 | 0.411 |
+| tfidf | test_ud | 4562 | 0.758 | 0.600 | 0.477 |
 
 ## Effect of OCR mistakes on marks (out of 5)
 
