@@ -50,3 +50,32 @@ def test_keys():
         check("reject key with wrong columns", False)
     except ValueError:
         check("reject key with wrong columns", True)
+
+def test_mcq():
+    total = wrong = 0
+    for layout in sorted(p for p in SAMPLES.iterdir() if (p / "scan_index.csv").exists()):
+        meta = json.loads((layout / "meta.json").read_text())
+        cfg = P.SheetConfig(questions=meta["questions"], options=len(meta["options"]),
+                            columns=meta["columns"], roll_digits=len(meta["roll_centers"]))
+        key = P.load_key(layout / "answer_key.csv")
+        truths = pd.read_csv(layout / "truths.csv", dtype=str, keep_default_na=False).set_index("file")
+        index = pd.read_csv(layout / "scan_index.csv")
+        for _, s in index.head(8).iterrows():
+            row = P.mcq_row(s["scan_file"], (layout / "scans" / s["scan_file"]).read_bytes(), cfg, key)
+            truth = truths.loc[s["source_file"]]
+            total += 1
+            if row["roll"] != truth["roll_number"] or row["correct"] != int(truth["true_score"]):
+                wrong += 1
+    check(f"MCQ rows match ground truth ({total} sheets, 3 layouts)", wrong == 0, f"{wrong} wrong")
+
+    layout = SAMPLES / "layout_30q_4opt_1col"
+    cfg = P.SheetConfig(questions=30, options=4)
+    key = P.load_key(layout / "answer_key.csv")
+    bad = P.mcq_row("junk.jpg", b"not an image", cfg, key)
+    check("unreadable file reported, not crashed", bad["status"].startswith("could not read"))
+    handwriting = next((ROOT / "data" / "raw" / "handwritten_asap" / "prompt-3").glob("*.png"))
+    notsheet = P.mcq_row("page.png", handwriting.read_bytes(), cfg, key)
+    check("non-sheet photo reported, not crashed", notsheet["status"].startswith("could not read"))
+    wrong_cfg = P.mcq_row("a.jpg", (layout / "scans" / "student_01_light.jpg").read_bytes(),
+                          P.SheetConfig(questions=40, options=4), {q: "A" for q in range(1, 41)})
+    check("wrong sheet settings reported, not crashed", wrong_cfg["status"].startswith("could not read"))
