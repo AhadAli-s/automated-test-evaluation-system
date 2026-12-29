@@ -113,3 +113,22 @@ def test_short(engine, grader):
           first["mcq_correct"] == 20 and first["total_marks"] == 20 + first["short_marks"], str(first.to_dict()))
     check("students without a match are kept", {"999999", "512383"} <= set(combined["student"]))
     check("combine works with nothing uploaded", P.combine(None, None).empty)
+
+def main():
+    start = time.time()
+    test_images()
+    test_keys()
+    test_mcq()
+    try:
+        engine = P.build_engine("tesseract")
+        engine.read_lines([np.full((60, 300), 255, np.uint8)])
+    except Exception as e:
+        print("skipped handwriting tests, Tesseract not available:", e)
+        engine = None
+    if engine is not None:
+        test_short(engine, P.load_grader())
+    print(f"\n{len(passed)} checks passed in {time.time() - start:.0f} s")
+
+
+if __name__ == "__main__":
+    main()
