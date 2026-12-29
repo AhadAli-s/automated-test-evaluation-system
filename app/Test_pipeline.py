@@ -33,3 +33,20 @@ def test_images():
     big = cv2.resize(gray, None, fx=2, fy=2)
     check("handwriting normalised to 1960 wide", P.normalize_handwriting(big).shape[1] == 1960)
     check("1960 wide image left alone", P.normalize_handwriting(np.zeros((100, 1960), np.uint8)).shape[1] == 1960)
+
+
+def test_keys():
+    cfg = P.SheetConfig(questions=5, options=4)
+    good = pd.DataFrame({"question": [1, 2, 3, 4, 5], "answer": ["a", "B", "c", "D", "A"]})
+    buf = io.StringIO(good.to_csv(index=False))
+    key = P.load_key(buf)
+    check("key reads lower case letters", key[1] == "A" and len(key) == 5)
+    check("good key has no problems", P.check_key(key, cfg) == [])
+    check("missing question found", any("no answer" in p for p in P.check_key({1: "A", 2: "B"}, cfg)))
+    check("wrong letter found", any("other than" in p for p in P.check_key({1: "A", 2: "B", 3: "C", 4: "D", 5: "E"}, cfg)))
+    check("extra question found", any("outside" in p for p in P.check_key({**key, 9: "A"}, cfg)))
+    try:
+        P.load_key(io.StringIO("q,a\n1,A\n"))
+        check("reject key with wrong columns", False)
+    except ValueError:
+        check("reject key with wrong columns", True)
