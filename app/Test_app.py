@@ -17,3 +17,6 @@ def check(name, condition, detail=""):
         raise AssertionError(f"FAILED: {name} {detail}")
     passed.append(name)
     print(f"ok   {name}")
+
+def frames(at):
+    return [d.value for d in at.dataframe]
