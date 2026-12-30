@@ -81,3 +81,52 @@ with tab_mcq:
         st.success(f"{len(mcq_df) - unread} sheets graded" + (f", {unread} could not be read" if unread else ""))
         st.dataframe(mcq_df, hide_index=True)
         st.download_button("Download MCQ results (CSV)", to_csv(mcq_df), "mcq_results.csv", "text/csv")
+
+with tab_short:
+    st.subheader("Handwritten short answers")
+    st.caption("Grade one question at a time. Name each image file after the student's roll number, "
+               "for example 512382.png, so the final report can match students.")
+    label = st.text_input("Question label", "Q1").strip() or "Q1"
+    reference = st.text_area("Model answer written by the teacher", height=100,
+                             key=f"reference_{label}")
+    max_marks = st.number_input("Marks for this question", 0.5, 100.0, 5.0, 0.5, key=f"marks_{label}")
+    answer_files = st.file_uploader("Photos or scans of the handwritten answers", type=IMAGE_TYPES,
+                                    accept_multiple_files=True, key=f"answers_{label}")
+    if st.button("Read handwriting and grade", key=f"read_{label}"):
+        if not reference.strip() or not answer_files:
+            st.error("Write the model answer and upload at least one image first.")
+        else:
+            engine = get_engine(engine_choice)
+            st.session_state["questions"][label] = {"reference": reference, "max_marks": float(max_marks)}
+            progress = st.progress(0.0)
+            for i, f in enumerate(answer_files):
+                try:
+                    text, _ = P.read_handwriting(f.getvalue(), engine)
+                except ValueError as e:
+                    st.warning(f"{f.name}: {e}")
+                    text = None
+                if text is not None:
+                    st.session_state["ocr"][(label, f.name)] = {"text": text, "image": f.getvalue()}
+                    st.session_state[f"text|{label}|{f.name}"] = text
+                progress.progress((i + 1) / len(answer_files))
+
+    entries = {k: v for k, v in st.session_state["ocr"].items() if k[0] == label}
+    meta = st.session_state["questions"].get(label)
+    if entries and meta:
+        grader = get_grader()
+        st.write("Check the text the program read and correct it if needed. Marks update straight away.")
+        rows = []
+        for (q, name), entry in entries.items():
+            box_key = f"text|{q}|{name}"
+            st.session_state.setdefault(box_key, entry["text"])
+            with st.expander(f"{name}", expanded=False):
+                st.image(entry["image"], width=700)
+                entry["text"] = st.text_area("Text read from the handwriting", key=box_key, height=120)
+            rows.append(P.short_row(student_id(name), q, entry["text"], meta["reference"],
+                                    meta["max_marks"], grader))
+        short_df = pd.DataFrame(rows)
+        flagged = int((short_df["note"] == "check this answer").sum())
+        if flagged:
+            st.warning(f"{flagged} answers look unrelated to the question and need a teacher's check.")
+        st.dataframe(short_df[["student", "marks", "out_of", "note", "text"]], hide_index=True)
+        st.download_button("Download this question's marks (CSV)", to_csv(short_df), f"{label}_marks.csv", "text/csv")
