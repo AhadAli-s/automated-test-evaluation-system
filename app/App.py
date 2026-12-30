@@ -11,3 +11,23 @@ import Pipeline as P  # noqa: E402
 TROCR = "TrOCR small (accurate, slower)"
 TESSERACT = "Tesseract (fast, much less accurate)"
 IMAGE_TYPES = ["jpg", "jpeg", "png"]
+
+st.set_page_config(page_title="Automated Test Evaluation System", layout="wide")
+
+
+@st.cache_resource(show_spinner="Loading the handwriting reader. The first time takes a minute.")
+def get_engine(choice):
+    return P.build_engine("trocr" if choice == TROCR else "tesseract")
+
+
+@st.cache_resource(show_spinner="Loading the answer grader.")
+def get_grader():
+    return P.load_grader()
+
+
+def to_csv(df):
+    return df.to_csv(index=False).encode("utf-8")
+
+
+def student_id(filename):
+    return Path(filename).stem
