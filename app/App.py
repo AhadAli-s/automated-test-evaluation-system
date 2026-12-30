@@ -130,3 +130,24 @@ with tab_short:
             st.warning(f"{flagged} answers look unrelated to the question and need a teacher's check.")
         st.dataframe(short_df[["student", "marks", "out_of", "note", "text"]], hide_index=True)
         st.download_button("Download this question's marks (CSV)", to_csv(short_df), f"{label}_marks.csv", "text/csv")
+
+with tab_report:
+    st.subheader("Final report")
+    short_rows = []
+    if st.session_state["ocr"]:
+        grader = get_grader()
+        for (q, name), entry in st.session_state["ocr"].items():
+            meta = st.session_state["questions"].get(q)
+            if meta:
+                short_rows.append(P.short_row(student_id(name), q, entry["text"], meta["reference"],
+                                              meta["max_marks"], grader))
+    mcq_df = pd.DataFrame(st.session_state["mcq_rows"]) if st.session_state["mcq_rows"] else None
+    short_df = pd.DataFrame(short_rows) if short_rows else None
+    if mcq_df is None and short_df is None:
+        st.info("Grade some sheets in the first two tabs and the combined report appears here.")
+    else:
+        report = P.combine(mcq_df, short_df)
+        st.write("Students are matched by roll number: the number read from the bubble sheet "
+                 "and the name of the handwritten answer file.")
+        st.dataframe(report, hide_index=True)
+        st.download_button("Download the final report (CSV)", to_csv(report), "final_report.csv", "text/csv")
