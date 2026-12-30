@@ -1,5 +1,8 @@
+import warnings
+
 import joblib
 import numpy as np
+from sklearn.exceptions import InconsistentVersionWarning
 
 from Grader_features import clean, make_features
 
@@ -7,9 +10,26 @@ DEFAULT_PATH = "models/grader.joblib"
 REVIEW_BELOW = 0.5
 
 
+def load_bundle(path):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bundle = joblib.load(path)
+    for w in caught:
+        if issubclass(w.category, InconsistentVersionWarning):
+            saved = w.message.original_sklearn_version
+            current = w.message.current_sklearn_version
+            if saved.split(".")[:2] != current.split(".")[:2]:
+                raise RuntimeError(
+                    f"The saved grader was trained with scikit-learn {saved} but this Python has "
+                    f"{current}. Run the project from its virtual environment (venv\\Scripts\\Activate.ps1, "
+                    f"then use python, not py), or install the matching version: "
+                    f"pip install scikit-learn=={saved}")
+    return bundle
+
+
 class SemanticGrader:
     def __init__(self, path=DEFAULT_PATH):
-        bundle = joblib.load(path)
+        bundle = load_bundle(path)
         self.embedder = bundle["embedder"]
         self.quality = bundle["quality"]
         self.gate = bundle["gate"]
