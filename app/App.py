@@ -33,3 +33,18 @@ st.session_state.setdefault("questions", {})
 
 st.title("Automated Test Evaluation System")
 st.caption("Grades bubble sheets, reads handwritten short answers and scores them by meaning.")
+
+with st.sidebar:
+    st.header("Settings")
+    engine_choice = st.radio("Handwriting reader", [TROCR, TESSERACT], index=0)
+    st.subheader("Bubble sheet layout")
+    st.caption("These must match the printed sheet.")
+    questions = st.number_input("Number of questions", 1, 200, 30)
+    options = st.number_input("Options per question", 2, 8, 4)
+    columns = st.number_input("Columns of questions", 1, 4, 1)
+    roll_digits = st.number_input("Roll number digits", 1, 10, 6)
+
+cfg = P.SheetConfig(questions=int(questions), options=int(options),
+                    columns=int(columns), roll_digits=int(roll_digits))
+
+tab_mcq, tab_short, tab_report = st.tabs(["1. MCQ sheets", "2. Handwritten answers", "3. Final report"])
