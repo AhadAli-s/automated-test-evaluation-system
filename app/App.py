@@ -48,3 +48,36 @@ cfg = P.SheetConfig(questions=int(questions), options=int(options),
                     columns=int(columns), roll_digits=int(roll_digits))
 
 tab_mcq, tab_short, tab_report = st.tabs(["1. MCQ sheets", "2. Handwritten answers", "3. Final report"])
+
+with tab_mcq:
+    st.subheader("Multiple choice sheets")
+    key_file = st.file_uploader("Answer key: a CSV with the columns question and answer",
+                                type=["csv"], key="key_file")
+    sheet_files = st.file_uploader("Photos or scans of the filled bubble sheets", type=IMAGE_TYPES,
+                                   accept_multiple_files=True, key="sheet_files")
+    if st.button("Grade the sheets", key="grade_mcq"):
+        if key_file is None or not sheet_files:
+            st.error("Upload the answer key and at least one sheet first.")
+        else:
+            try:
+                key = P.load_key(key_file)
+            except Exception as e:
+                st.error(f"The answer key could not be read: {e}")
+                key = None
+            if key is not None:
+                problems = P.check_key(key, cfg)
+                if problems:
+                    st.error("The answer key does not match the sheet settings: " + "; ".join(problems))
+                else:
+                    rows = []
+                    progress = st.progress(0.0)
+                    for i, f in enumerate(sheet_files):
+                        rows.append(P.mcq_row(f.name, f.getvalue(), cfg, key))
+                        progress.progress((i + 1) / len(sheet_files))
+                    st.session_state["mcq_rows"] = rows
+    if st.session_state["mcq_rows"]:
+        mcq_df = pd.DataFrame(st.session_state["mcq_rows"])
+        unread = int(mcq_df["correct"].isna().sum())
+        st.success(f"{len(mcq_df) - unread} sheets graded" + (f", {unread} could not be read" if unread else ""))
+        st.dataframe(mcq_df, hide_index=True)
+        st.download_button("Download MCQ results (CSV)", to_csv(mcq_df), "mcq_results.csv", "text/csv")
