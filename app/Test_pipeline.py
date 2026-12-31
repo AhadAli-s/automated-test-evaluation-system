@@ -21,6 +21,7 @@ def check(name, condition, detail=""):
     passed.append(name)
     print(f"ok   {name}")
 
+
 def test_images():
     scan = next((SAMPLES / "layout_30q_4opt_1col" / "scans").glob("student_01_heavy.jpg"))
     gray = P.decode_image(scan.read_bytes())
@@ -50,6 +51,7 @@ def test_keys():
         check("reject key with wrong columns", False)
     except ValueError:
         check("reject key with wrong columns", True)
+
 
 def test_mcq():
     total = wrong = 0
@@ -114,6 +116,46 @@ def test_short(engine, grader):
     check("students without a match are kept", {"999999", "512383"} <= set(combined["student"]))
     check("combine works with nothing uploaded", P.combine(None, None).empty)
 
+
+TYPED_ANSWERS = [
+    ["1) A prototype program simulates the behaviour of", "portions of the desired software product."],
+    ["2) The block inside a do while statement will", "execute at least once before the test."],
+    ["3) A header file stores the class interface with", "data members and member function prototypes."],
+]
+MODEL_ANSWERS = [" ".join(t.split(") ", 1)[-1] if i == 0 else t for i, t in enumerate(block)) for block in TYPED_ANSWERS]
+
+
+def typed_page_bytes():
+    img = np.full((1575, 1960), 255, np.uint8)
+    y = 160
+    for block in TYPED_ANSWERS:
+        for line in block:
+            cv2.putText(img, line, (80, y), cv2.FONT_HERSHEY_SIMPLEX, 1.7, 20, 3, cv2.LINE_AA)
+            y += 150
+        y += 60
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def test_page(engine, grader):
+    check("junk tokens removed from a line", P.clean_line("100 000 000 000 station # ' ' It may weaken") == "station It may weaken")
+    check("real numbers are kept", P.clean_line("the answer is 42") == "the answer is 42")
+    check("zeros only line is not text", not P.is_text_line(P.clean_line("0 000 000")))
+    check("single word line is text", P.is_text_line("Consequences"))
+
+    lines = P.read_page_lines(typed_page_bytes(), engine)
+    check(f"typed page read as 6 lines", len(lines) == 6, str(lines))
+    questions = [{"label": str(i + 1), "reference": MODEL_ANSWERS[i], "max_marks": 5.0} for i in range(3)]
+    assigned, texts = P.assign_page(lines, questions, grader)
+    check("lines assigned to the right questions", assigned == [0, 0, 1, 1, 2, 2], str(assigned))
+    rows = [P.short_row("512382", q["label"], texts[i], q["reference"], q["max_marks"], grader) for i, q in enumerate(questions)]
+    check("each assigned answer earns good marks", all(r["marks"] >= 4.0 for r in rows), str([r["marks"] for r in rows]))
+    swapped = [P.short_row("512382", "1", texts[1], MODEL_ANSWERS[0], 5.0, grader)]
+    check("an answer under the wrong question earns far less", swapped[0]["marks"] < rows[0]["marks"] - 1.0, str(swapped[0]))
+    check("empty page gives empty answers", P.assign_page([], questions, grader) == ([], ["", "", ""]))
+    one = P.assign_page(lines, questions[:1], grader)
+    check("a single question takes every line", one[0] == [0] * 6)
+
+
 def main():
     start = time.time()
     test_images()
@@ -126,7 +168,9 @@ def main():
         print("skipped handwriting tests, Tesseract not available:", e)
         engine = None
     if engine is not None:
-        test_short(engine, P.load_grader())
+        grader = P.load_grader()
+        test_short(engine, grader)
+        test_page(engine, grader)
     print(f"\n{len(passed)} checks passed in {time.time() - start:.0f} s")
 
 
