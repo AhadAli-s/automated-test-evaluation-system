@@ -45,6 +45,13 @@ class TfidfEmbedder:
         self.char.fit(texts)
         return self
 
+    def similarity_matrix(self, texts_a, texts_b):
+        a_texts = [clean(t) for t in texts_a]
+        b_texts = [clean(t) for t in texts_b]
+        word = (self.word.transform(a_texts) @ self.word.transform(b_texts).T).toarray()
+        char = (self.char.transform(a_texts) @ self.char.transform(b_texts).T).toarray()
+        return (word + char) / 2.0
+
     def pair_features(self, students, references):
         students = [clean(t) for t in students]
         references = [clean(t) for t in references]
@@ -86,6 +93,9 @@ class SentenceEmbedder:
                                       normalize_embeddings=True, show_progress_bar=False)
         lookup = dict(zip(unique, vectors))
         return np.vstack([lookup[t] for t in texts])
+
+    def similarity_matrix(self, texts_a, texts_b):
+        return self.encode(texts_a) @ self.encode(texts_b).T
 
     def pair_features(self, students, references):
         u = self.encode(students)
