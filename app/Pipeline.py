@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -11,12 +12,15 @@ for sub in ("omr", "ocr", "grader"):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+from Align_answers import align_lines  # noqa: E402
 from Grader import SemanticGrader, marks_from_score  # noqa: E402
 from Ocr_engines import build_engine, transcribe  # noqa: E402
 from Omr_engine import OmrError, SheetConfig, read_sheet, score_sheet  # noqa: E402
+from Segment_lines import segment_lines  # noqa: E402
 
 HANDWRITING_WIDTH = 1960
 GRADER_PATH = ROOT / "models" / "grader.joblib"
+
 
 def decode_image(data):
     gray = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
@@ -24,12 +28,14 @@ def decode_image(data):
         raise ValueError("this file is not a readable image")
     return gray
 
+
 def normalize_handwriting(gray):
     scale = HANDWRITING_WIDTH / gray.shape[1]
     if abs(scale - 1.0) < 0.02:
         return gray
     interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
     return cv2.resize(gray, None, fx=scale, fy=scale, interpolation=interpolation)
+
 
 def load_key(file_or_path):
     df = pd.read_csv(file_or_path)
@@ -40,6 +46,7 @@ def load_key(file_or_path):
     for q, a in zip(df["question"], df["answer"]):
         key[int(q)] = str(a).strip().upper()
     return key
+
 
 def check_key(key, cfg):
     problems = []
@@ -56,12 +63,14 @@ def check_key(key, cfg):
         problems.append(f"answers other than {', '.join(letters)} at questions {bad[:10]}")
     return problems
 
+
 def grade_mcq(data, cfg, key):
     gray = decode_image(data)
     result = read_sheet(gray, cfg)
     correct, total = score_sheet(result["answers"], key)
     return {"roll": result["roll"], "answers": result["answers"], "correct": correct,
             "total": total, "warnings": result["warnings"]}
+
 
 def mcq_row(filename, data, cfg, key):
     try:
@@ -74,21 +83,57 @@ def mcq_row(filename, data, cfg, key):
             "percent": round(100.0 * r["correct"] / r["total"], 1) if r["total"] else None,
             "status": status}
 
+
 def read_handwriting(data, engine):
     gray = normalize_handwriting(decode_image(data))
     text, line_texts = transcribe(gray, engine)
     return text, len(line_texts)
+
+
+def clean_line(text):
+    tokens = text.split()
+    zeros = {i for i, t in enumerate(tokens) if re.fullmatch(r"0+", t)}
+    kept = []
+    for i, token in enumerate(tokens):
+        if re.search(r"[A-Za-z]", token):
+            kept.append(token)
+        elif re.fullmatch(r"\d{1,4}", token) and not ({i - 1, i, i + 1} & zeros):
+            kept.append(token)
+    return " ".join(kept)
+
+
+def is_text_line(text):
+    return bool(re.search(r"[A-Za-z]{3,}", text))
+
+
+def read_page_lines(data, engine):
+    gray = normalize_handwriting(decode_image(data))
+    lines, _ = segment_lines(gray)
+    if not lines:
+        return []
+    texts = engine.read_lines([line["image"] for line in lines])
+    cleaned = [clean_line(t) for t in texts]
+    return [t for t in cleaned if is_text_line(t)]
+
+
+def assign_page(lines, questions, grader):
+    answers = [q["reference"] for q in questions]
+    labels = [q["label"] for q in questions]
+    return align_lines(lines, answers, grader.embedder, labels)
+
 
 def grade_short(text, reference, max_marks, grader):
     result = grader.grade(text, reference)
     return {"fraction": result["score"], "marks": marks_from_score(result["score"], max_marks),
             "relevance": result["relevance"], "needs_review": result["needs_review"]}
 
+
 def short_row(student, question, text, reference, max_marks, grader):
     g = grade_short(text, reference, max_marks, grader)
     note = "check this answer" if g["needs_review"] else ("blank" if not text.strip() else "")
     return {"student": student, "question": question, "text": text, "marks": g["marks"],
             "out_of": max_marks, "note": note}
+
 
 def combine(mcq_df, short_df):
     if mcq_df is None or mcq_df.empty:
@@ -110,6 +155,7 @@ def combine(mcq_df, short_df):
     merged["total_marks"] = merged[["mcq_correct", "short_marks"]].sum(axis=1, min_count=1)
     return merged.sort_values("student").reset_index(drop=True)
 
+
 def load_grader():
     if not GRADER_PATH.exists():
         raise FileNotFoundError("models/grader.joblib is missing. Run: "
@@ -117,6 +163,6 @@ def load_grader():
     return SemanticGrader(str(GRADER_PATH))
 
 
-__all__ = ["OmrError", "SheetConfig", "build_engine", "check_key", "combine", "decode_image",
-           "grade_mcq", "grade_short", "load_grader", "load_key", "mcq_row", "read_handwriting",
-           "short_row"]
+__all__ = ["OmrError", "SheetConfig", "assign_page", "build_engine", "check_key", "clean_line",
+           "combine", "decode_image", "grade_mcq", "grade_short", "is_text_line", "load_grader",
+           "load_key", "mcq_row", "read_handwriting", "read_page_lines", "short_row"]
